@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RitiBackup</title>
+<style>
+  :root{
+    --bg:#0a0708;
+    --panel:rgba(22,18,19,.66); --panel-solid:#141011; --panel-2:rgba(30,24,25,.7);
+    --line:rgba(255,255,255,.06); --line-2:rgba(255,255,255,.10);
+    --ink:#ece7e4; --muted:#8a8079; --faint:#6f6864;
+    --crimson:#c33b39; --crimson-bright:#e0564f;
+    --teal:#34ddc4; --teal-2:#2fd0bd;
+    --green:#3ad98a; --pink:#e0479f; --warn:#e0b15a;
+    --radius:14px; --radius-sm:10px;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+    --serif:Georgia,"Iowan Old Style","Times New Roman",serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans); line-height:1.5;
+    -webkit-font-smoothing:antialiased; min-height:100vh; position:relative;
+  }
+  /* hero oxblood glow */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(1200px 620px at 50% -180px, #3a0c12 0%, #2c0a10 26%, rgba(20,6,9,.55) 48%, transparent 70%),
+      radial-gradient(900px 500px at 88% -60px, rgba(195,59,57,.12), transparent 60%);
+  }
+  /* faint grid + concentric circles texture */
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.5;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='800'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.025'%3E%3Ccircle cx='400' cy='80' r='160'/%3E%3Ccircle cx='400' cy='80' r='280'/%3E%3Ccircle cx='400' cy='80' r='400'/%3E%3Ccircle cx='400' cy='80' r='520'/%3E%3C/g%3E%3C/svg%3E"),
+      linear-gradient(rgba(255,255,255,.014) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.014) 1px, transparent 1px);
+    background-size:800px 800px, 46px 46px, 46px 46px;
+    background-position:center top, center, center;
+    mask-image:linear-gradient(180deg, #000 0%, rgba(0,0,0,.4) 40%, transparent 78%);
+    -webkit-mask-image:linear-gradient(180deg, #000 0%, rgba(0,0,0,.4) 40%, transparent 78%);
+  }
+  .wrap{ position:relative; z-index:1; max-width:1060px; margin:0 auto; padding:22px 20px 70px; }
+
+  /* ============ HEADER / STATUS BAR ============ */
+  header{ display:flex; align-items:center; justify-content:space-between; gap:18px;
+    padding:6px 0 18px; border-bottom:1px solid var(--line); margin-bottom:22px; flex-wrap:wrap; }
+  .brand{ display:flex; align-items:center; gap:13px; min-width:0; }
+  .mark{ font-family:var(--serif); font-size:30px; color:var(--crimson-bright); line-height:1;
+    text-shadow:0 0 22px rgba(224,86,79,.45); flex:none; }
+  .brand .names{ min-width:0; }
+  .wordmark{ font-family:var(--serif); font-size:22px; font-weight:400; letter-spacing:.5px; color:var(--ink); line-height:1.1; }
+  .wordmark span{ color:var(--crimson-bright); }
+  .subline{ font-family:var(--mono); font-size:10px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--faint); margin-top:4px; }
+  .hdr-right{ display:flex; align-items:center; gap:10px; }
+  .pill{ font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--muted); border:1px solid var(--line-2); border-radius:99px; padding:6px 12px;
+    background:rgba(0,0,0,.25); display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+  .pill.teal{ color:var(--teal); border-color:rgba(52,221,196,.35); box-shadow:0 0 16px -6px rgba(52,221,196,.5); }
+  .pill.crimson{ color:var(--crimson-bright); border-color:rgba(224,86,79,.35); }
+  .icon-btn{ width:34px; height:34px; flex:none; display:grid; place-items:center; cursor:pointer;
+    border:1px solid var(--line-2); border-radius:99px; background:rgba(0,0,0,.25); color:var(--muted);
+    transition:.15s; }
+  .icon-btn:hover{ color:var(--ink); border-color:var(--teal); }
+
+  /* live status line (centered, full width under brand on wrap) */
+  .statusbar{ font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase;
+    color:var(--muted); display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin-bottom:22px; }
+  .statusbar .sep{ color:var(--faint); }
+  .statusbar b{ color:var(--ink); font-weight:600; }
+  .statusbar .live-dot{ width:7px; height:7px; border-radius:50%; background:var(--faint); display:inline-block; }
+  .statusbar .live-dot.ok{ background:var(--green); box-shadow:0 0 10px rgba(58,217,138,.7); }
+  .statusbar .live-dot.warn{ background:var(--warn); }
+  .statusbar .live-dot.bad{ background:var(--crimson-bright); box-shadow:0 0 10px rgba(224,86,79,.7); }
+
+  /* ============ CARDS ============ */
+  .grid{ display:grid; grid-template-columns:1.3fr 1fr; gap:16px; }
+  @media (max-width:780px){ .grid{ grid-template-columns:1fr; } header{ align-items:flex-start; } }
+  .card{
+    background:var(--panel); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px;
+    box-shadow:0 18px 40px -24px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.03);
+  }
+  .full{ grid-column:1 / -1; }
+  .card-head{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0 0 16px; }
+  .card-head h2{ font-family:var(--mono); font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--muted); margin:0; font-weight:600; }
+  .card-head .meta{ font-family:var(--mono); font-size:10.5px; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--faint); text-align:right; }
+
+  /* status card big values */
+  .statline{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .big{ font-family:var(--serif); font-size:32px; font-weight:400; letter-spacing:.5px; color:var(--ink); }
+  .kv{ display:flex; justify-content:space-between; gap:14px; padding:9px 0; border-bottom:1px dashed var(--line); }
+  .kv:last-child{ border-bottom:0; }
+  .kv .k{ font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); align-self:center; }
+  .kv .v{ font-family:var(--mono); font-size:13px; color:var(--ink); text-align:right; }
+  .kv .v .age{ color:var(--faint); }
+
+  /* badges */
+  .badge{ display:inline-flex; align-items:center; gap:6px; font-family:var(--mono); font-size:10.5px;
+    letter-spacing:.1em; text-transform:uppercase; font-weight:600; padding:5px 10px; border-radius:99px; border:1px solid; }
+  .badge.ok{ color:var(--green); border-color:rgba(58,217,138,.4); background:rgba(58,217,138,.07); }
+  .badge.bad{ color:var(--crimson-bright); border-color:rgba(224,86,79,.4); background:rgba(224,86,79,.08); }
+  .badge.warn{ color:var(--warn); border-color:rgba(224,177,90,.4); background:rgba(224,177,90,.08); }
+  .badge.teal{ color:var(--teal); border-color:rgba(52,221,196,.4); background:rgba(52,221,196,.07); }
+  .badge.run{ color:var(--teal); border-color:rgba(52,221,196,.4); background:rgba(52,221,196,.07); }
+  .badge.muted{ color:var(--faint); border-color:var(--line-2); background:transparent; }
+
+  /* ============ BUTTONS ============ */
+  .actions{ display:flex; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  button{ font-family:var(--mono); font-size:11px; letter-spacing:.13em; text-transform:uppercase; font-weight:600;
+    cursor:pointer; border-radius:var(--radius-sm); padding:11px 16px; border:1px solid var(--line-2);
+    background:transparent; color:var(--ink); transition:transform .08s ease, border-color .15s, box-shadow .15s, color .15s; }
+  button:hover:not(:disabled){ border-color:var(--teal); box-shadow:0 0 18px -6px rgba(52,221,196,.6); transform:translateY(-1px); }
+  button:active:not(:disabled){ transform:translateY(0); }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  button.primary{ border-color:rgba(52,221,196,.5); color:var(--teal);
+    background:linear-gradient(180deg, rgba(52,221,196,.14), rgba(52,221,196,.04)); box-shadow:0 0 22px -8px rgba(52,221,196,.6); }
+  button.primary:hover:not(:disabled){ box-shadow:0 0 26px -4px rgba(52,221,196,.8); }
+  button.crimson{ border-color:rgba(224,86,79,.5); color:var(--crimson-bright);
+    background:linear-gradient(180deg, rgba(224,86,79,.14), rgba(224,86,79,.04)); }
+  button.crimson:hover:not(:disabled){ border-color:var(--crimson-bright); box-shadow:0 0 22px -6px rgba(224,86,79,.7); }
+  button.sm{ padding:7px 12px; font-size:10px; }
+  /* subtle trash button in table rows */
+  button.icon-trash{ padding:7px 9px; margin-left:8px; color:var(--faint); border-color:var(--line); vertical-align:middle;
+    display:inline-grid; place-items:center; }
+  button.icon-trash svg{ display:block; }
+  button.icon-trash:hover:not(:disabled){ color:var(--crimson-bright); border-color:var(--crimson-bright);
+    box-shadow:0 0 16px -6px rgba(224,86,79,.7); }
+
+  /* ============ UPLOAD ============ */
+  .upload-row{ display:flex; flex-wrap:wrap; gap:18px; align-items:flex-start; }
+  .upload-col{ display:flex; flex-direction:column; gap:10px; min-width:220px; flex:1; }
+  .file-pick{ display:inline-flex; align-items:center; gap:9px; font-family:var(--mono); font-size:11px;
+    letter-spacing:.13em; text-transform:uppercase; font-weight:600; cursor:pointer; border-radius:var(--radius-sm);
+    padding:11px 16px; border:1px solid var(--line-2); background:transparent; color:var(--ink);
+    transition:border-color .15s, box-shadow .15s; width:fit-content; }
+  .file-pick:hover{ border-color:var(--teal); box-shadow:0 0 18px -6px rgba(52,221,196,.6); }
+  .file-name{ font-family:var(--mono); font-size:12px; color:var(--muted); word-break:break-all; }
+  .upload-targets{ display:flex; flex-direction:column; gap:9px; }
+  .chk{ display:flex; align-items:center; gap:9px; font-family:var(--mono); font-size:12px; color:var(--ink); cursor:pointer; }
+  .chk input{ width:auto; accent-color:var(--teal); }
+  .upload-hint{ font-family:var(--mono); font-size:10.5px; letter-spacing:.05em; color:var(--faint); }
+
+  /* ============ BACKENDS ============ */
+  .backend-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  @media (max-width:560px){ .backend-grid{ grid-template-columns:1fr; } }
+  .be{ border:1px solid var(--line); border-radius:var(--radius-sm); padding:14px; background:rgba(0,0,0,.22);
+    display:flex; flex-direction:column; gap:8px; transition:.15s; }
+  .be.off{ opacity:.42; }
+  .be .be-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .be .be-name{ font-family:var(--serif); font-size:16px; color:var(--ink); }
+  .be .be-state{ font-family:var(--mono); font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--faint); }
+  .be.on .be-state{ color:var(--teal); }
+  .be .be-result{ font-family:var(--mono); font-size:11px; min-height:16px; }
+  .be .be-result.ok{ color:var(--green); }
+  .be .be-result.bad{ color:var(--crimson-bright); word-break:break-word; }
+  .be .be-result.muted{ color:var(--faint); }
+  .be-dot{ width:9px; height:9px; border-radius:50%; background:var(--faint); flex:none; }
+  .be.on .be-dot{ background:var(--teal); box-shadow:0 0 10px rgba(52,221,196,.7); }
+
+  /* backend chip (in lists) */
+  .chip{ font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; font-weight:600;
+    padding:3px 8px; border-radius:99px; border:1px solid; display:inline-flex; align-items:center; }
+  .chip.webdav{ color:#9bc4e0; border-color:rgba(155,196,224,.4); background:rgba(155,196,224,.08); }
+  .chip.s3{ color:var(--warn); border-color:rgba(224,177,90,.4); background:rgba(224,177,90,.08); }
+  .chip.b2{ color:var(--pink); border-color:rgba(224,71,159,.4); background:rgba(224,71,159,.08); }
+  .chip.gen{ color:var(--muted); border-color:var(--line-2); }
+
+  /* ============ JOB PANEL ============ */
+  #jobpanel{ margin-top:16px; display:none; }
+  #jobpanel.show{ display:block; animation:slidein .25s ease; }
+  @keyframes slidein{ from{opacity:0;transform:translateY(6px);} to{opacity:1;transform:none;} }
+  .step{ font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--teal); }
+  .progress{ height:8px; background:rgba(0,0,0,.5); border:1px solid var(--line); border-radius:99px; overflow:hidden; margin:10px 0; }
+  .progress > i{ display:block; height:100%; width:0%;
+    background:linear-gradient(90deg, var(--teal-2), var(--teal)); transition:width .4s ease; box-shadow:0 0 12px rgba(52,221,196,.7); }
+  .progress.indet > i{ width:35% !important; animation:indet 1.3s ease-in-out infinite; }
+  @keyframes indet{ 0%{margin-left:-35%;} 100%{margin-left:100%;} }
+  .joblog{ font-family:var(--mono); font-size:11.5px; color:var(--muted); background:rgba(0,0,0,.5);
+    border:1px solid var(--line); border-radius:var(--radius-sm); padding:11px 13px; max-height:160px;
+    overflow:auto; white-space:pre-wrap; margin-top:8px; }
+
+  /* ============ POLICY ============ */
+  .policy-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px 18px; }
+  .pol{ display:flex; flex-direction:column; gap:3px; padding:8px 0; }
+  .pol .pl{ font-family:var(--mono); font-size:10px; letter-spacing:.13em; text-transform:uppercase; color:var(--faint); }
+  .pol .pv{ font-family:var(--serif); font-size:22px; color:var(--ink); }
+  .pol .pv small{ font-family:var(--mono); font-size:11px; color:var(--muted); letter-spacing:.05em; }
+
+  /* ============ TABLE / LISTS ============ */
+  table{ width:100%; border-collapse:collapse; }
+  th{ text-align:left; font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:.13em;
+    color:var(--faint); font-weight:600; padding:8px 10px; border-bottom:1px solid var(--line); }
+  td{ padding:12px 10px; border-bottom:1px solid var(--line); font-size:13.5px; vertical-align:middle; }
+  tr:last-child td{ border-bottom:0; }
+  td.mono,.mono{ font-family:var(--mono); font-size:12.5px; }
+  td .fname{ display:flex; align-items:center; gap:8px; word-break:break-all; }
+  .lock{ color:var(--teal); flex:none; }
+  .nolock{ color:var(--faint); flex:none; }
+  .empty{ color:var(--faint); padding:18px 4px; font-size:13.5px; font-family:var(--sans); }
+  .errline{ font-family:var(--mono); font-size:11.5px; color:var(--crimson-bright); padding:6px 4px; }
+
+  .hist-row{ display:flex; align-items:center; gap:12px; padding:10px 2px; border-bottom:1px dashed var(--line); }
+  .hist-row:last-child{ border-bottom:0; }
+  .hist-row .when{ font-family:var(--mono); font-size:11px; color:var(--muted); min-width:118px; }
+  .hist-row .msg{ color:var(--faint); margin-left:auto; font-size:12px; font-family:var(--mono); text-align:right; max-width:42%; }
+
+  /* ============ BANNER ============ */
+  .banner{ background:rgba(224,86,79,.07); border:1px solid rgba(224,86,79,.32); color:#f3c9c6;
+    border-radius:var(--radius); padding:14px 18px; margin-bottom:18px; font-size:14px; display:none; }
+  .banner.show{ display:block; }
+  .banner b{ color:var(--crimson-bright); }
+  .banner code{ font-family:var(--mono); font-size:12px; background:rgba(0,0,0,.35); padding:1px 6px; border-radius:5px; color:var(--ink); }
+  .enc-note{ font-family:var(--mono); font-size:10.5px; letter-spacing:.05em; color:var(--warn); margin-top:8px; }
+
+  /* ============ MODAL ============ */
+  .overlay{ position:fixed; inset:0; background:rgba(4,3,4,.78); backdrop-filter:blur(4px);
+    display:none; align-items:center; justify-content:center; z-index:50; padding:18px; }
+  .overlay.show{ display:flex; }
+  .modal{ background:var(--panel-solid); border:1px solid var(--line-2); border-radius:var(--radius);
+    width:100%; max-width:500px; padding:24px; box-shadow:0 30px 80px -20px #000; animation:slidein .2s ease; }
+  .modal h3{ font-family:var(--serif); font-weight:400; margin:0 0 4px; font-size:22px; }
+  .modal p{ color:var(--muted); font-size:13px; margin:0 0 14px; }
+  .modal .fname-line{ display:flex; align-items:center; gap:8px; font-family:var(--mono); color:var(--ink);
+    font-size:12.5px; word-break:break-all; background:rgba(0,0,0,.4); border:1px solid var(--line); border-radius:var(--radius-sm); padding:10px 12px; }
+  label.fld{ display:block; font-family:var(--mono); font-size:10.5px; letter-spacing:.13em; text-transform:uppercase; color:var(--muted); margin:16px 0 6px; }
+  input[type=password],input[type=text]{ width:100%; padding:11px 13px; border-radius:var(--radius-sm);
+    border:1px solid var(--line-2); background:rgba(0,0,0,.45); color:var(--ink); font-family:var(--mono); font-size:14px; }
+  input:focus{ outline:none; border-color:var(--teal); box-shadow:0 0 14px -6px rgba(52,221,196,.6); }
+
+  /* radio mode choice */
+  .modes{ display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+  .mode{ display:flex; gap:11px; align-items:flex-start; border:1px solid var(--line-2); border-radius:var(--radius-sm);
+    padding:12px 14px; cursor:pointer; transition:.15s; }
+  .mode:hover{ border-color:var(--line-2); }
+  .mode.sel{ border-color:var(--teal); box-shadow:0 0 18px -8px rgba(52,221,196,.6); background:rgba(52,221,196,.04); }
+  .mode.sel.danger{ border-color:var(--crimson-bright); box-shadow:0 0 18px -8px rgba(224,86,79,.6); background:rgba(224,86,79,.05); }
+  .mode input{ margin-top:3px; width:auto; }
+  .mode .mt{ font-weight:600; font-family:var(--sans); font-size:14px; color:var(--ink); }
+  .mode .ms{ display:block; color:var(--faint); font-size:12px; margin-top:2px; }
+  .mode.danger .mt{ color:var(--crimson-bright); }
+  .modal .row{ display:flex; gap:10px; justify-content:flex-end; margin-top:22px; }
+
+  /* ============ TOGGLE (decorative reflect of state) ============ */
+  .tog{ position:relative; width:40px; height:22px; border-radius:99px; background:rgba(255,255,255,.1);
+    border:1px solid var(--line-2); flex:none; transition:.2s; }
+  .tog::after{ content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%;
+    background:var(--faint); transition:.2s; }
+  .tog.on{ background:rgba(52,221,196,.25); border-color:rgba(52,221,196,.5); box-shadow:0 0 14px -3px rgba(52,221,196,.7); }
+  .tog.on::after{ left:20px; background:var(--teal); box-shadow:0 0 8px rgba(52,221,196,.9); }
+
+  .toast{ position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--panel-solid); border:1px solid var(--line-2); color:var(--ink); padding:12px 18px;
+    border-radius:99px; font-family:var(--mono); font-size:12px; letter-spacing:.05em; opacity:0; transition:.3s; z-index:60;
+    box-shadow:0 12px 30px -12px #000; max-width:90vw; }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .toast.bad{ border-color:rgba(224,86,79,.55); color:#f3c9c6; }
+  .toast.ok{ border-color:rgba(58,217,138,.55); color:#bff0d6; }
+
+  footer{ text-align:center; color:var(--faint); font-family:var(--mono); font-size:10.5px; letter-spacing:.1em;
+    text-transform:uppercase; margin-top:34px; line-height:1.9; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <span class="mark">रीति</span>
+      <div class="names">
+        <div class="wordmark">Riti<span>Backup</span></div>
+        <div class="subline">Backup Control · v1.2.0</div>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <span class="pill" id="schedulePill">— SCHEDULE</span>
+      <div class="icon-btn" id="infoBtn" title="About">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5v.01"/></svg>
+      </div>
+    </div>
+  </header>
+
+  <!-- live status line -->
+  <div class="statusbar" id="statusbar">
+    <span class="live-dot" id="liveDot"></span><span id="liveText">CONNECTING…</span>
+  </div>
+
+  <div id="banner" class="banner"></div>
+
+  <div class="grid">
+
+    <!-- ===== STATUS / ACTIONS ===== -->
+    <div class="card">
+      <div class="card-head"><h2>Status</h2><span class="meta" id="haMeta">—</span></div>
+      <div class="statline">
+        <span id="resultBadge" class="badge warn">IDLE</span>
+        <span id="encBadge" class="badge muted">ENCRYPTION —</span>
+      </div>
+      <div id="encNote" class="enc-note" style="display:none">⚠ Backups are stored unencrypted.</div>
+      <div style="margin-top:14px">
+        <div class="kv"><span class="k">Last backup</span><span class="v" id="lastBackup">—</span></div>
+        <div class="kv"><span class="k">Next scheduled</span><span class="v" id="nextRun">—</span></div>
+        <div class="kv"><span class="k">Last message</span><span class="v" id="lastMsg" style="max-width:62%">—</span></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="btnBackup">⬆ Back up now</button>
+        <button class="sm" id="btnRetention">Run retention</button>
+      </div>
+
+      <div id="jobpanel">
+        <div class="step" id="jobStep">Working…</div>
+        <div class="progress" id="prog"><i id="progBar"></i></div>
+        <div class="joblog" id="jobLog"></div>
+      </div>
+    </div>
+
+    <!-- ===== POLICY ===== -->
+    <div class="card">
+      <div class="card-head"><h2>Retention Policy</h2><span class="meta" id="policyMeta">—</span></div>
+      <div class="policy-grid" id="policyGrid"></div>
+    </div>
+
+    <!-- ===== BACKENDS ===== -->
+    <div class="card full">
+      <div class="card-head"><h2>Storage Backends</h2><span class="meta" id="backendMeta">—</span></div>
+      <div class="backend-grid" id="backends"></div>
+      <div class="actions">
+        <button class="sm" id="btnTest">Test connections</button>
+      </div>
+    </div>
+
+    <!-- ===== REMOTE BACKUPS ===== -->
+    <div class="card full">
+      <div class="card-head">
+        <h2>Remote Backups</h2>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="meta" id="backupsMeta">—</span>
+          <button class="sm crimson" id="btnClear" title="Delete all backups from every enabled backend">Clear backups</button>
+        </div>
+      </div>
+      <div id="backupsBox"><div class="empty">Loading…</div></div>
+    </div>
+
+    <!-- ===== UPLOAD ===== -->
+    <div class="card full">
+      <div class="card-head"><h2>Upload Backup</h2><span class="meta" id="uploadMeta">—</span></div>
+      <div id="uploadBox">
+        <div class="empty">Loading…</div>
+      </div>
+    </div>
+
+    <!-- ===== HISTORY ===== -->
+    <div class="card full">
+      <div class="card-head"><h2>Recent Activity</h2><span class="meta" id="historyMeta">—</span></div>
+      <div id="historyBox"><div class="empty">No activity yet.</div></div>
+    </div>
+
+  </div>
+
+  <footer>
+    RitiBackup v1.2.0 · sealed locally before leaving this device<br/>
+    keep your passphrase safe — without it, encrypted backups cannot be recovered
+  </footer>
+</div>
+
+<!-- ===== RESTORE MODAL ===== -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3>Restore Backup</h3>
+    <p>Bring a backup back into Home Assistant.</p>
+    <div class="fname-line"><span id="modalLock"></span><span id="modalName"></span><span class="chip gen" id="modalBackend"></span></div>
+
+    <div class="modes">
+      <label class="mode sel" id="modeImport">
+        <input type="radio" name="rmode" value="import" checked />
+        <span><span class="mt">Import only</span>
+          <small class="ms">Decrypt &amp; download into Home Assistant's backup list. Restore later from Settings → System → Backups.</small></span>
+      </label>
+      <label class="mode danger" id="modeRestore">
+        <input type="radio" name="rmode" value="restore" />
+        <span><span class="mt">Restore now</span>
+          <small class="ms">⚠ Home Assistant will REBOOT and roll back to this backup immediately.</small></span>
+      </label>
+    </div>
+
+    <div id="passWrap" style="display:none">
+      <label class="fld" for="passInput">Passphrase</label>
+      <input type="password" id="passInput" placeholder="Leave blank to use the configured passphrase" autocomplete="off" />
+    </div>
+
+    <div class="row">
+      <button class="sm" id="cancelRestore">Cancel</button>
+      <button class="primary" id="confirmRestore">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== INFO MODAL ===== -->
+<div class="overlay" id="infoOverlay">
+  <div class="modal">
+    <h3>रीति · RitiBackup</h3>
+    <p>Intelligent encrypted backup control for Home Assistant. v1.2.0.</p>
+    <p style="color:var(--faint);font-size:12.5px">Backups are sealed on-device with ChaCha20-Poly1305 (when a passphrase is set) and replicated to your configured WebDAV, S3, and Backblaze B2 backends. Configure backends and the encryption passphrase in the add-on's Configuration tab.</p>
+    <div class="row"><button class="sm" id="infoClose">Close</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+let polling=null, backupsPolling=null, jobPolling=null, lastJobActive=false;
+let lastStatus=null, lastConfig=null;
+
+/* RELATIVE fetch helper — REQUIRED for Ingress (strips leading slash) */
+function api(path, opts){ return fetch(path.replace(/^\//,''), opts).then(r=>r.json()); }
+
+function toast(msg, kind='ok'){ const t=$('#toast'); t.textContent=msg; t.className='toast show '+kind;
+  setTimeout(()=>t.className='toast', 3400); }
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function fmtAge(iso){
+  if(!iso) return '—';
+  const d=new Date(iso), now=new Date(), s=(now-d)/1000;
+  if(s<0){ const a=-s; if(a<3600) return 'in '+Math.round(a/60)+' min';
+    if(a<86400) return 'in '+Math.round(a/3600)+'h'; return 'in '+Math.round(a/86400)+'d'; }
+  if(s<90) return 'just now'; if(s<5400) return Math.round(s/60)+' min ago';
+  if(s<172800) return Math.round(s/3600)+'h ago'; return Math.round(s/86400)+'d ago';
+}
+function fmtAgeShort(iso){ if(!iso) return '—'; const s=(new Date()-new Date(iso))/1000;
+  if(s<0){ const a=-s; if(a<3600) return Math.round(a/60)+'M'; if(a<86400) return Math.round(a/3600)+'H'; return Math.round(a/86400)+'D'; }
+  if(s<3600) return Math.round(s/60)+'M AGO'; if(s<86400) return Math.round(s/3600)+'H AGO'; return Math.round(s/86400)+'D AGO'; }
+function fmtLocal(iso){ if(!iso) return '—'; const d=new Date(iso);
+  return d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
+function fmtTime(iso){ if(!iso) return '—'; const d=new Date(iso);
+  return d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}); }
+function human(n){ if(n==null) return '—'; let f=n; const u=['B','KB','MB','GB','TB']; let i=0;
+  while(f>=1024 && i<u.length-1){ f/=1024; i++; } return (i?f.toFixed(1):f)+' '+u[i]; }
+
+function backendChipClass(name){ const n=(name||'').toLowerCase();
+  if(n.indexOf('webdav')>=0) return 'webdav'; if(n.indexOf('s3')>=0) return 's3';
+  if(n.indexOf('b2')>=0||n.indexOf('backblaze')>=0) return 'b2'; return 'gen'; }
+
+const LOCK_SVG='<svg class="lock" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const NOLOCK_SVG='<svg class="nolock" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7-1.5"/></svg>';
+const TRASH_SVG='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-14"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+
+/* ===================== STATUS ===================== */
+async function refreshStatus(){
+  let s; try{ s=await api('api/status'); }catch(e){ setUnreachable(); return; }
+  lastStatus=s;
+  setLive(s);
+
+  $('#haMeta').textContent = s.ha_version ? ('HA '+s.ha_version) : (s.supervisor_ok?'SUPERVISOR OK':'OFFLINE');
+
+  const rb=$('#resultBadge');
+  if(s.last_result==='success'){ rb.className='badge ok'; rb.textContent='HEALTHY'; }
+  else if(s.last_result==='failed'){ rb.className='badge bad'; rb.textContent='LAST RUN FAILED'; }
+  else { rb.className='badge warn'; rb.textContent='AWAITING FIRST BACKUP'; }
+
+  const enc=$('#encBadge');
+  if(s.encryption_enabled){ enc.className='badge teal'; enc.innerHTML=LOCK_SVG+' ENCRYPTION ON'; $('#encNote').style.display='none'; }
+  else { enc.className='badge muted'; enc.textContent='ENCRYPTION OFF'; $('#encNote').style.display='block'; }
+
+  $('#lastBackup').innerHTML = s.last_backup_at ? (esc(fmtLocal(s.last_backup_at))+' <span class="age">('+esc(fmtAge(s.last_backup_at))+')</span>') : 'never';
+  $('#nextRun').innerHTML = s.next_run_at ? (esc(fmtLocal(s.next_run_at))+' <span class="age">('+esc(fmtAge(s.next_run_at))+')</span>') : '—';
+  $('#lastMsg').textContent = s.last_message || '—';
+
+  // banner
+  const b=$('#banner');
+  if(!s.configured){
+    b.className='banner show';
+    const miss=(s.missing||[]).map(m=>'<code>'+esc(m)+'</code>').join(', ');
+    b.innerHTML='<b>Setup incomplete.</b> Missing: '+(miss||'configuration')+'. '+
+      'Open the add-on\'s <b>Configuration</b> tab, set your backend(s) and an encryption passphrase, then restart the add-on.';
+  } else b.className='banner';
+
+  renderBackends(s.backends||[]);
+  renderPolicy(s.policy||{});
+  renderHistory(s.history||[]);
+  renderUpload(s);
+
+  // schedule pill
+  const sp=$('#schedulePill');
+  if(s.policy && s.policy.schedule_time){ sp.className='pill teal'; sp.textContent='⏱ DAILY · '+s.policy.schedule_time; }
+  else { sp.className='pill'; sp.textContent='SCHEDULE —'; }
+}
+
+function setLive(s){
+  const dot=$('#liveDot'), parts=[];
+  let dotCls='ok';
+  if(!s.supervisor_ok) dotCls='bad';
+  else if(!s.configured) dotCls='warn';
+  else if(s.last_result==='failed') dotCls='bad';
+  dot.className='live-dot '+dotCls;
+
+  parts.push(s.configured ? '<b>CONFIGURED</b>' : '<b>NOT CONFIGURED</b>');
+  const nbe=(s.backends||[]).filter(x=>x.enabled).length;
+  parts.push(nbe+' BACKEND'+(nbe===1?'':'S'));
+  parts.push('ENCRYPTION '+(s.encryption_enabled?'ON':'OFF'));
+  parts.push('LAST '+(s.last_backup_at?fmtAgeShort(s.last_backup_at):'NEVER'));
+  parts.push('NEXT '+(s.next_run_at?fmtTime(s.next_run_at):'—'));
+
+  const sb=$('#statusbar');
+  sb.innerHTML='<span class="live-dot '+dotCls+'"></span>'+
+    parts.map((p,i)=>p).join(' <span class="sep">·</span> ');
+}
+function setUnreachable(){
+  $('#liveDot').className='live-dot bad';
+  $('#statusbar').innerHTML='<span class="live-dot bad"></span>COULD NOT REACH ADD-ON · RETRYING…';
+  $('#haMeta').textContent='OFFLINE';
+}
+
+/* ===================== BACKENDS ===================== */
+function renderBackends(backends){
+  const box=$('#backends');
+  const defs=[
+    {key:'webdav', label:'WebDAV'},
+    {key:'s3', label:'S3'},
+    {key:'b2', label:'Backblaze B2'},
+  ];
+  // map by name (server provides name like webdav/s3/b2) but fall back to defs
+  const byKey={};
+  backends.forEach(b=>{ byKey[(b.name||'').toLowerCase()]=b; });
+  const enabledCount=backends.filter(b=>b.enabled).length;
+  $('#backendMeta').textContent=enabledCount+' / '+defs.length+' ENABLED';
+
+  box.innerHTML='';
+  defs.forEach(d=>{
+    const b=byKey[d.key]||{name:d.key,label:d.label,enabled:false};
+    const on=!!b.enabled;
+    const el=document.createElement('div');
+    el.className='be '+(on?'on':'off');
+    el.dataset.backend=d.key;
+    el.innerHTML=
+      '<div class="be-top"><span class="be-name">'+esc(b.label||d.label)+'</span>'+
+        '<span class="be-dot"></span></div>'+
+      '<div class="be-state">'+(on?'ENABLED':'DISABLED')+'</div>'+
+      '<div class="be-result muted" data-res>'+(on?'Not tested':'—')+'</div>';
+    box.appendChild(el);
+  });
+}
+
+/* ===================== POLICY ===================== */
+function renderPolicy(p){
+  const grid=$('#policyGrid');
+  const interval=p.interval_days!=null?p.interval_days:'—';
+  $('#policyMeta').textContent=(p.schedule_time?('@'+p.schedule_time):'')+(p.keep_bridge?' · BRIDGE':'');
+  const items=[
+    {l:'Keep recent', v:p.keep_recent!=null?p.keep_recent:'—', s:'newest'},
+    {l:'Archive age', v:p.archive_age_days!=null?p.archive_age_days:'—', s:'days'},
+    {l:'Interval', v:interval, s:(interval===1?'day':'days')},
+    {l:'Schedule', v:p.schedule_time||'—', s:''},
+  ];
+  grid.innerHTML='';
+  items.forEach(it=>{
+    const d=document.createElement('div'); d.className='pol';
+    d.innerHTML='<span class="pl">'+esc(it.l)+'</span><span class="pv">'+esc(it.v)+(it.s?' <small>'+esc(it.s)+'</small>':'')+'</span>';
+    grid.appendChild(d);
+  });
+  if(p.keep_bridge){
+    const d=document.createElement('div'); d.className='pol'; d.style.gridColumn='1 / -1';
+    d.innerHTML='<span class="pl">Bridge</span><span class="badge teal" style="align-self:flex-start;margin-top:3px">BRIDGE MODE ON</span>';
+    grid.appendChild(d);
+  }
+}
+
+/* ===================== HISTORY ===================== */
+function renderHistory(hist){
+  const box=$('#historyBox');
+  $('#historyMeta').textContent=(hist&&hist.length?hist.length:'0')+' RUNS';
+  if(!hist||!hist.length){ box.innerHTML='<div class="empty">No activity yet.</div>'; return; }
+  box.innerHTML='';
+  hist.forEach(h=>{
+    const badge = h.status==='success'?'<span class="badge ok">ok</span>'
+      : h.status==='failed'?'<span class="badge bad">failed</span>'
+      : '<span class="badge run">running</span>';
+    const chip = h.remote_name?('<span class="chip '+backendChipClass(h.remote_name)+'">'+esc(h.remote_name)+'</span>'):'';
+    const size = h.encrypted_size?(' · '+human(h.encrypted_size)):'';
+    const row=document.createElement('div'); row.className='hist-row';
+    row.innerHTML='<span class="when">'+esc(fmtLocal(h.timestamp))+'</span>'+badge+chip+
+      '<span class="mono" style="color:var(--muted);font-size:11.5px">'+esc(h.kind||'')+size+'</span>'+
+      '<span class="msg">'+esc(h.message||'')+'</span>';
+    box.appendChild(row);
+  });
+}
+
+/* ===================== REMOTE BACKUPS ===================== */
+async function refreshBackups(){
+  const box=$('#backupsBox');
+  let r; try{ r=await api('api/backups'); }catch(e){ box.innerHTML='<div class="empty">Could not reach the add-on.</div>'; $('#backupsMeta').textContent='OFFLINE'; return; }
+
+  let errHtml='';
+  if(r.errors && r.errors.length){
+    errHtml='<div style="margin-bottom:12px">'+r.errors.map(e=>
+      '<div class="errline">⚠ '+esc(e.backend)+': '+esc(e.error)+'</div>').join('')+'</div>';
+  }
+
+  const backups=(r.backups||[]).slice().sort((a,b)=> new Date(b.timestamp)-new Date(a.timestamp));
+  $('#backupsMeta').textContent=backups.length+' BACKUP'+(backups.length===1?'':'S');
+
+  if(!backups.length){
+    box.innerHTML=errHtml+'<div class="empty">'+(r.ok===false&&!errHtml?'Backends not reachable yet.':'No backups uploaded yet. Hit “Back up now” to create your first one.')+'</div>';
+    return;
+  }
+
+  let html='<table><thead><tr><th>Backup</th><th>When</th><th>Size</th><th>Backend</th><th></th></tr></thead><tbody>';
+  backups.forEach(b=>{
+    const enc=b.encrypted || /\.tar\.riti$/i.test(b.name||'');
+    const lock= enc?LOCK_SVG:NOLOCK_SVG;
+    const chip='<span class="chip '+backendChipClass(b.backend)+'">'+esc(b.backend_label||b.backend||'?')+'</span>';
+    const payload=encodeURIComponent(JSON.stringify({name:b.name,backend:b.backend,backend_label:b.backend_label,encrypted:enc}));
+    html+='<tr>'+
+      '<td><div class="fname mono">'+lock+esc(b.name)+'</div></td>'+
+      '<td class="mono">'+esc(fmtLocal(b.timestamp))+'<br><span style="color:var(--faint);font-size:11px">'+esc(fmtAge(b.timestamp))+'</span></td>'+
+      '<td class="mono">'+esc(b.size_h||human(b.size))+'</td>'+
+      '<td>'+chip+'</td>'+
+      '<td style="text-align:right;white-space:nowrap">'+
+        '<button class="sm" data-restore="'+payload+'">Restore</button>'+
+        '<button class="sm icon-trash" data-delete="'+payload+'" title="Delete this backup" aria-label="Delete this backup">'+TRASH_SVG+'</button>'+
+      '</td>'+
+      '</tr>';
+  });
+  html+='</tbody></table>';
+  box.innerHTML=errHtml+html;
+  box.querySelectorAll('[data-restore]').forEach(btn=>{
+    btn.onclick=()=>openRestore(JSON.parse(decodeURIComponent(btn.dataset.restore)));
+  });
+  box.querySelectorAll('[data-delete]').forEach(btn=>{
+    btn.onclick=()=>deleteBackup(JSON.parse(decodeURIComponent(btn.dataset.delete)), btn);
+  });
+}
+
+/* ===================== DELETE / CLEAR ===================== */
+async function deleteBackup(target, btn){
+  const label=target.backend_label||target.backend||'backend';
+  if(lastJobActive){ toast('A job is already running — please wait','bad'); return; }
+  if(!confirm('Delete this backup from '+label+'? This cannot be undone.\n\n'+target.name)) return;
+  if(btn) btn.disabled=true;
+  let r; try{ r=await api('api/delete',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name:target.name, backend:target.backend})}); }
+  catch(e){ toast('Could not delete','bad'); if(btn) btn.disabled=false; return; }
+  if(r && r.ok){ toast('Backup deleted','ok'); refreshBackups(); refreshStatus(); }
+  else { const err=(r&&r.error)||'Delete failed';
+    toast(/job is already running/i.test(err)?'A job is already running — please wait':err,'bad');
+    if(btn) btn.disabled=false; }
+}
+$('#btnClear').onclick=async()=>{
+  if(lastJobActive){ toast('A job is already running — please wait','bad'); return; }
+  if(!confirm('Delete ALL backups from ALL enabled backends? This is irreversible.')) return;
+  const btn=$('#btnClear'); btn.disabled=true;
+  let r; try{ r=await api('api/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})}); }
+  catch(e){ toast('Could not clear','bad'); btn.disabled=false; return; }
+  btn.disabled=false;
+  if(!r || r.ok===false){ const err=(r&&r.error)||'Clear failed';
+    toast(/job is already running/i.test(err)?'A job is already running — please wait':err,'bad'); return; }
+  const n=r.deleted!=null?r.deleted:0;
+  toast('Deleted '+n+' backup'+(n===1?'':'s'), 'ok');
+  if(r.errors && r.errors.length){
+    r.errors.forEach(e=> setTimeout(()=>toast('⚠ '+(e.backend||'')+': '+(e.error||'failed'),'bad'), 200));
+  }
+  refreshBackups(); refreshStatus();
+};
+
+/* ===================== UPLOAD ===================== */
+function renderUpload(s){
+  const box=$('#uploadBox');
+  const enabled=(s.backends||[]).filter(b=>b.enabled);
+  $('#uploadMeta').textContent=enabled.length+' TARGET'+(enabled.length===1?'':'S');
+
+  if(!enabled.length){
+    box.innerHTML='<div class="empty">No backend enabled — enable a backend first in the add-on’s Configuration tab.</div>';
+    return;
+  }
+
+  // preserve current selection / chosen file across re-renders
+  const prevChecked={}; box.querySelectorAll('[data-be-target]').forEach(c=>{ prevChecked[c.value]=c.checked; });
+  const prevEnc=$('#uploadEncrypt'); const prevEncChecked = prevEnc?prevEnc.checked:!!s.encryption_enabled;
+
+  // encryption is usable only if a passphrase is configured, or it's already enabled
+  const encUsable = (lastConfig && lastConfig.encryption_passphrase==='set') || !!s.encryption_enabled;
+  const encChecked = prevEnc ? prevEncChecked : !!s.encryption_enabled;
+  const encBlock = encUsable
+    ? ('<label class="chk" style="margin-top:4px"><input type="checkbox" id="uploadEncrypt"'+(encChecked?' checked':'')+'/>'+
+         '<span>Encrypt before upload</span></label>'+
+       '<div class="upload-hint">Only applies to unencrypted .tar files; already-encrypted .tar.riti files are uploaded as-is.</div>')
+    : '';
+
+  let targets='';
+  enabled.forEach(b=>{
+    const name=b.name||''; const checked=(name in prevChecked)?prevChecked[name]:true;
+    targets+='<label class="chk"><input type="checkbox" data-be-target value="'+esc(name)+'"'+(checked?' checked':'')+'/>'+
+      '<span class="chip '+backendChipClass(name)+'">'+esc(b.label||name)+'</span></label>';
+  });
+
+  box.innerHTML=
+    '<div class="upload-row">'+
+      '<div class="upload-col">'+
+        '<label class="file-pick" for="uploadFile">'+
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3"/><path d="M6 9l6-6 6 6"/><path d="M5 21h14"/></svg>'+
+          'Choose file</label>'+
+        '<input type="file" id="uploadFile" accept=".tar,.riti,.tar.riti,application/x-tar" style="display:none" />'+
+        '<div class="file-name" id="uploadFileName">No file selected · hint: .tar / .tar.riti</div>'+
+        encBlock+
+      '</div>'+
+      '<div class="upload-col">'+
+        '<div class="upload-hint">Upload to</div>'+
+        '<div class="upload-targets">'+targets+'</div>'+
+      '</div>'+
+    '</div>'+
+    '<div class="actions">'+
+      '<button class="primary" id="btnUpload" disabled>⬆ Upload</button>'+
+    '</div>';
+
+  const fileInput=$('#uploadFile'), fileName=$('#uploadFileName'), btnUpload=$('#btnUpload');
+  fileInput.onchange=()=>{
+    const f=fileInput.files&&fileInput.files[0];
+    fileName.textContent=f?f.name:'No file selected · hint: .tar / .tar.riti';
+    btnUpload.disabled=!f || lastJobActive;
+  };
+  btnUpload.onclick=doUpload;
+  // keep upload button disabled while a job runs
+  if(lastJobActive) btnUpload.disabled=true;
+}
+
+async function doUpload(){
+  const fileInput=$('#uploadFile'); const btn=$('#btnUpload');
+  const f=fileInput && fileInput.files && fileInput.files[0];
+  if(!f){ toast('Choose a file first','bad'); return; }
+  const targets=$$('[data-be-target]').filter(c=>c.checked).map(c=>c.value);
+  if(!targets.length){ toast('Select at least one backend','bad'); return; }
+  const encrypt=$('#uploadEncrypt') && $('#uploadEncrypt').checked;
+
+  const fd=new FormData();
+  fd.append('file', f);
+  fd.append('backends', targets.join(','));
+  fd.append('encrypt', encrypt?'true':'false');
+
+  btn.disabled=true; setButtons(true); lastJobActive=true;
+  let r; try{ r=await api('api/upload',{method:'POST',body:fd}); }
+  catch(e){ toast('Upload could not start','bad'); setButtons(false); lastJobActive=false; btn.disabled=false; return; }
+  if(!r || !r.ok){ const err=(r&&r.error)||'Upload could not start';
+    toast(/job is already running/i.test(err)?'A job is already running — please wait':err,'bad');
+    setButtons(false); lastJobActive=false; btn.disabled=false; return; }
+  toast('Upload started…','ok');
+  startJobPolling();
+}
+
+/* ===================== JOB POLLING ===================== */
+function startJobPolling(){
+  if(jobPolling) return;
+  $('#jobpanel').classList.add('show');
+  jobPolling=setInterval(pollJob, 1300); pollJob();
+}
+async function pollJob(){
+  let j; try{ j=await api('api/job'); }catch(e){ return; }
+  $('#jobStep').textContent = j.step || (j.kind?(j.kind+'…'):'Working…');
+  const bar=$('#progBar'), prog=$('#prog');
+  if(j.progress>0){ prog.classList.remove('indet'); bar.style.width=Math.min(100,j.progress*100)+'%'; }
+  else { prog.classList.add('indet'); }
+  $('#jobLog').textContent=(j.log||[]).join('\n');
+  $('#jobLog').scrollTop=$('#jobLog').scrollHeight;
+
+  if(!j.active && lastJobActive){
+    setButtons(false);
+    if(j.result==='success') toast(j.message||'Done','ok'); else toast(j.message||'Failed','bad');
+    clearInterval(jobPolling); jobPolling=null;
+    setTimeout(()=>$('#jobpanel').classList.remove('show'), j.result==='success'?1800:7000);
+    refreshStatus(); refreshBackups();
+  }
+  lastJobActive=j.active;
+  if(j.active) setButtons(true);
+}
+function setButtons(busy){
+  ['#btnBackup','#btnTest','#btnRetention','#confirmRestore','#btnClear'].forEach(s=>{ const e=$(s); if(e) e.disabled=busy; });
+  const up=$('#btnUpload'); if(up){ const f=$('#uploadFile'); up.disabled = busy || !(f && f.files && f.files.length); }
+}
+
+/* ===================== TEST CONNECTIONS ===================== */
+$('#btnTest').onclick=async()=>{
+  $('#btnTest').disabled=true;
+  $$('.be [data-res]').forEach(el=>{ const be=el.closest('.be'); if(be.classList.contains('on')){ el.className='be-result muted'; el.textContent='Testing…'; } });
+  toast('Testing connections…');
+  let r; try{ r=await api('api/test',{method:'POST'}); }catch(e){ toast('Test failed','bad'); $('#btnTest').disabled=false; return; }
+  $('#btnTest').disabled=false;
+  if(!r || (r.ok===false && !r.results)){ toast(r&&r.error?r.error:'Test failed','bad'); return; }
+
+  let anyBad=false;
+  (r.results||[]).forEach(res=>{
+    const be=$('.be[data-backend="'+(res.backend||'').toLowerCase()+'"]');
+    if(!be) return;
+    const el=be.querySelector('[data-res]');
+    if(res.ok){ el.className='be-result ok'; el.textContent='✓ OK · '+(res.backups!=null?res.backups+' backup(s)':'connected'); }
+    else { el.className='be-result bad'; el.textContent='✗ '+(res.error||'failed'); anyBad=true; }
+  });
+  toast(anyBad?'Some backends failed':'All backends OK', anyBad?'bad':'ok');
+  refreshBackups();
+};
+
+/* ===================== ACTIONS ===================== */
+$('#btnBackup').onclick=async()=>{
+  setButtons(true); lastJobActive=true;
+  let r; try{ r=await api('api/backup',{method:'POST'}); }catch(e){ toast('Could not start','bad'); setButtons(false); lastJobActive=false; return; }
+  if(!r.ok){ toast(r.error||'Could not start','bad'); setButtons(false); lastJobActive=false; return; }
+  startJobPolling();
+};
+$('#btnRetention').onclick=async()=>{
+  $('#btnRetention').disabled=true; toast('Applying retention…');
+  let r; try{ r=await api('api/retention',{method:'POST'}); }catch(e){ toast('Failed','bad'); $('#btnRetention').disabled=false; return; }
+  $('#btnRetention').disabled=false;
+  if(r.ok) toast('Pruned '+(r.pruned!=null?r.pruned:0)+' backup(s)','ok'); else toast(r.error||'Failed','bad');
+  refreshBackups(); refreshStatus();
+};
+
+/* ===================== RESTORE MODAL ===================== */
+let restoreTarget=null;
+function setMode(mode){
+  const imp=$('#modeImport'), res=$('#modeRestore');
+  if(mode==='restore'){ res.classList.add('sel'); imp.classList.remove('sel'); res.querySelector('input').checked=true; }
+  else { imp.classList.add('sel'); res.classList.remove('sel'); imp.querySelector('input').checked=true; }
+}
+function openRestore(target){
+  restoreTarget=target;
+  $('#modalName').textContent=target.name;
+  $('#modalLock').innerHTML=target.encrypted?LOCK_SVG:NOLOCK_SVG;
+  const mb=$('#modalBackend'); mb.className='chip '+backendChipClass(target.backend); mb.textContent=target.backend_label||target.backend||'';
+  $('#passWrap').style.display=target.encrypted?'block':'none';
+  $('#passInput').value='';
+  setMode('import');
+  $('#overlay').classList.add('show');
+}
+$('#modeImport').onclick=()=>setMode('import');
+$('#modeRestore').onclick=()=>setMode('restore');
+$('#cancelRestore').onclick=()=>$('#overlay').classList.remove('show');
+$('#overlay').onclick=e=>{ if(e.target===$('#overlay')) $('#overlay').classList.remove('show'); };
+$('#confirmRestore').onclick=async()=>{
+  const trigger = $('#modeRestore').querySelector('input').checked;
+  if(trigger && !confirm('This will REBOOT Home Assistant and roll it back to the selected backup. Continue?')) return;
+  const body={ name:restoreTarget.name, backend:restoreTarget.backend,
+    passphrase: $('#passInput').value, trigger_restore:trigger };
+  $('#overlay').classList.remove('show');
+  setButtons(true); lastJobActive=true;
+  let r; try{ r=await api('api/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+  catch(e){ toast('Could not start restore','bad'); setButtons(false); lastJobActive=false; return; }
+  if(!r.ok){ toast(r.error||'Could not start restore','bad'); setButtons(false); lastJobActive=false; return; }
+  startJobPolling();
+};
+
+/* ===================== INFO MODAL ===================== */
+$('#infoBtn').onclick=()=>$('#infoOverlay').classList.add('show');
+$('#infoClose').onclick=()=>$('#infoOverlay').classList.remove('show');
+$('#infoOverlay').onclick=e=>{ if(e.target===$('#infoOverlay')) $('#infoOverlay').classList.remove('show'); };
+
+/* ===================== INIT / POLLING ===================== */
+async function init(){
+  try{ lastConfig=await api('api/config'); }catch(e){ lastConfig=null; }
+  await refreshStatus(); await refreshBackups();
+  try{ const j=await api('api/job'); if(j.active){ lastJobActive=true; startJobPolling(); } }catch(e){}
+  polling=setInterval(refreshStatus, 6000);
+  backupsPolling=setInterval(refreshBackups, 20000);
+}
+init();
+</script>
+</body>
+</html>
